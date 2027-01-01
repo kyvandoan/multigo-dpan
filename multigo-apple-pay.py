@@ -144,8 +144,11 @@ class PN532UART:
     def wakeup_and_config(self) -> bool:
         ok = False
         for attempt in range(1, 4):
-            self.ser.write(bytes([0x55, 0x55, 0x00, 0x00, 0x00, 0x00]))
-            time.sleep(0.05)
+            # After power-on in HSU mode the PN532 sits in LowVbat mode and
+            # may ignore everything until SAMConfiguration is received, so
+            # that command must directly follow the wake-up preamble.
+            self.ser.write(b"\x55\x55" + b"\x00" * 14)
+            self.call(0x14, bytes([0x01, 0x14, 0x01]))    # SAMConfiguration
             # link sanity check — if this fails, every poll silently
             # waits out the serial timeout (slow dots, no targets)
             fw = self.call(0x02)  # GetFirmwareVersion
@@ -165,7 +168,6 @@ class PN532UART:
             print("    - unplug/replug the adapter "
                   "(full module power cycle)")
             return False
-        self.call(0x14, bytes([0x01, 0x14, 0x01]))        # SAMConfiguration
         # Adafruit-style, battle-tested retry limits (MxRtyATR=0xFE RATS
         # retries, MxRtyPassiveActivation=0x0B activation attempts,
         # MxRtyData=0x08 data-error retries). The previous [0xFF,0x01,0x00]
